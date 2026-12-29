@@ -2841,6 +2841,94 @@ class TestDateParser(BaseTestCase):
 
     @parameterized.expand(
         [
+            param("monday at 5", None, datetime(2026, 12, 28, 5)),
+            param("monday at 17", None, datetime(2026, 12, 28, 17)),
+            param("friday at 22", None, datetime(2026, 12, 25, 22)),
+            param("on Monday at 7", None, datetime(2026, 12, 28, 7)),
+            param("monday at 5", ["en"], datetime(2026, 12, 28, 5)),
+            param("lunes a las 5", ["es"], datetime(2026, 12, 28, 5)),
+            param("lunes a las 5", None, datetime(2026, 12, 28, 5)),
+            param("montag um 5", ["de"], datetime(2026, 12, 28, 5)),
+            param("montag um 5", None, datetime(2026, 12, 28, 5)),
+            param("lundi à 5", ["fr"], datetime(2026, 12, 28, 5)),
+            param("lundi à 5", None, datetime(2026, 12, 28, 5)),
+            param("lunedì alle 5", ["it"], datetime(2026, 12, 28, 5)),
+            param("segunda-feira às 5", ["pt"], datetime(2026, 12, 28, 5)),
+            param("maandag om 5", ["nl"], datetime(2026, 12, 28, 5)),
+            param("monday at 5:00", None, datetime(2026, 12, 28, 5)),
+            param("monday at 5am", None, datetime(2026, 12, 28, 5)),
+            param("mon. at 5", ["en"], datetime(2026, 12, 28, 5)),
+            param("monday, at 5", ["en"], datetime(2026, 12, 28, 5)),
+            param("next monday at 5", ["en"], datetime(2027, 1, 4, 5)),
+        ]
+    )
+    def test_weekday_with_bare_hour_after_at(
+        self,
+        date_string: str,
+        languages: list[str] | None,
+        expected: datetime,
+    ) -> None:
+        settings = {"RELATIVE_BASE": datetime(2026, 12, 29, 12)}
+        self.assertEqual(
+            parse(date_string, languages=languages, settings=settings), expected
+        )
+
+    @parameterized.expand(
+        [
+            param("monday 5", datetime(2026, 5, 29)),
+            param("monday 17", datetime(2026, 12, 17)),
+            param("Monday 5", datetime(2026, 5, 29)),
+            param("monday, 5", datetime(2026, 5, 29)),
+            param("lunes 5", datetime(2026, 12, 5)),
+            param("montag 5", datetime(2026, 12, 5)),
+            param("lundi 5", datetime(2026, 12, 5)),
+        ]
+    )
+    def test_weekday_with_bare_number_without_at_keeps_day_reading(
+        self, date_string: str, expected: datetime
+    ) -> None:
+        settings = {"RELATIVE_BASE": datetime(2026, 12, 29, 12)}
+        self.assertEqual(parse(date_string, settings=settings), expected)
+
+    @parameterized.expand(
+        [
+            param("future", datetime(2027, 1, 4, 5)),
+            param("past", datetime(2026, 12, 28, 5)),
+            param("current_period", datetime(2026, 12, 28, 5)),
+        ]
+    )
+    def test_weekday_bare_hour_honors_prefer_dates_from(
+        self, prefer_dates_from: str, expected: datetime
+    ) -> None:
+        settings = {
+            "RELATIVE_BASE": datetime(2026, 12, 29, 12),
+            "PREFER_DATES_FROM": prefer_dates_from,
+        }
+        self.assertEqual(parse("monday at 5", settings=settings), expected)
+        self.assertEqual(parse("monday at 5:00", settings=settings), expected)
+
+    def test_weekday_bare_hour_respects_strict_and_require_parts(self) -> None:
+        base = {"RELATIVE_BASE": datetime(2026, 12, 29, 12)}
+        self.assertIsNone(
+            parse("monday at 5", settings={**base, "STRICT_PARSING": True})
+        )
+        self.assertIsNone(
+            parse("monday at 5:00", settings={**base, "STRICT_PARSING": True})
+        )
+        self.assertIsNone(
+            parse("monday at 5", settings={**base, "REQUIRE_PARTS": ["day"]})
+        )
+        self.assertEqual(
+            parse("monday at 5", settings={**base, "DATE_ORDER": "DMY"}),
+            datetime(2026, 12, 28, 5),
+        )
+        self.assertEqual(
+            parse("monday at 5", settings={**base, "DATE_ORDER": "MDY"}),
+            datetime(2026, 12, 28, 5),
+        )
+
+    @parameterized.expand(
+        [
             param("at 48h", "en", datetime(2026, 9, 22, 12)),
             param("at 22h ago", "en", datetime(2026, 9, 23, 14)),
             param("2026, 3h ago", "en", datetime(2026, 9, 24, 9)),

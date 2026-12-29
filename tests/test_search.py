@@ -2728,6 +2728,21 @@ class TestTranslateSearch(BaseTestCase):
             result, [("at 22h tomorrow", datetime.datetime(2026, 9, 25, 22))]
         )
 
+    def test_search_dates_weekday_bare_hour_after_at(self) -> None:
+        result = search_dates(
+            "See you monday at 5",
+            settings={"RELATIVE_BASE": datetime.datetime(2026, 12, 29, 12)},
+        )
+        self.assertEqual(result, [("monday at 5", datetime.datetime(2026, 12, 28, 5))])
+
+    def test_search_dates_weekday_and_later_hour_stay_separate(self) -> None:
+        result = search_dates(
+            "The monday crew arrived at 5",
+            languages=["en"],
+            settings={"RELATIVE_BASE": datetime.datetime(2026, 12, 29, 12)},
+        )
+        self.assertEqual(result, [("The monday", datetime.datetime(2026, 12, 28))])
+
     def test_search_dates_long_skipped_word_run(self) -> None:
         start = process_time()
         search_dates(", " * 800, languages=["zh"])

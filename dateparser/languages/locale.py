@@ -266,6 +266,20 @@ _WEEKDAYS = (
     "saturday",
     "sunday",
 )
+# Prepositions that introduce a clock hour. Translation drops them, so
+# "monday at 5" and "monday 5" would otherwise be the same tokens, and the
+# bare hour would be read as a month or a day. Only languages whose word for
+# "at" is a dedicated clock marker are listed.
+_CLOCK_HOUR_PREPOSITIONS: dict[str, tuple[str, ...]] = {
+    "en": ("at",),
+    "es": ("a las",),
+    "de": ("um",),
+    "fr": ("à", "a"),
+    "it": ("alle",),
+    "pt": ("às", "as"),
+    "nl": ("om",),
+}
+_BARE_CLOCK_HOUR = r"(?:0?\d|1\d|2[0-3])"
 _WEEKDAY_MODIFIERS = ("last", "this", "next")
 _WEEKDAY_MODIFIER_ENTRIES = {
     f"{modifier} {weekday}" for modifier in _WEEKDAY_MODIFIERS for weekday in _WEEKDAYS
@@ -1416,7 +1430,54 @@ class Locale:
         else:
             date_string = self._apply_simplifications(date_string, simplifications)
 
-        return date_string
+        return self._rewrite_weekday_bare_hour(date_string)
+
+    def _rewrite_weekday_bare_hour(self, date_string: str) -> str:
+        """Rewrite a bare hour after a weekday and clock preposition as H:00."""
+        pattern = self._weekday_bare_hour_pattern
+        if pattern is None:
+            return date_string
+        return pattern.sub(
+            r"\g<weekday>\g<sep>\g<preposition> \g<hour>:00", date_string
+        )
+
+    @cached_property
+    def _weekday_bare_hour_pattern(self) -> re.Pattern[str] | None:
+        language = self.shortname.split("-", maxsplit=1)[0]
+        prepositions = _CLOCK_HOUR_PREPOSITIONS.get(language)
+        if not prepositions:
+            return None
+        weekday_names = {
+            form
+            for weekday in _WEEKDAYS
+            for name in self.info.get(weekday) or ()
+            for form in (name.lower(), normalize_unicode(name.lower()))
+            if form
+        }
+        if not weekday_names:
+            return None
+        preposition_forms = {
+            form
+            for name in prepositions
+            for form in (name.lower(), normalize_unicode(name.lower()))
+            if form
+        }
+        weekdays = "|".join(
+            re.escape(name) for name in sorted(weekday_names, key=len, reverse=True)
+        )
+        preposition = "|".join(
+            re.escape(name) for name in sorted(preposition_forms, key=len, reverse=True)
+        )
+        # The preposition must follow the weekday directly. A free gap would
+        # join unrelated words and make a long "monday at " run quadratic.
+        return re.compile(
+            rf"(?<!\w)(?P<weekday>{weekdays})(?!\w)"
+            rf"(?P<sep>[.,]?\s+)"
+            rf"(?P<preposition>{preposition})(?!\w)"
+            rf"\s+(?P<hour>{_BARE_CLOCK_HOUR})(?!\d)(?!\s*:)"
+            rf"(?=\s*[^\w\s]*\s*$)",
+            flags=re.I | re.U,
+        )
 
     def _apply_simplifications(
         self,
